@@ -9,7 +9,7 @@ The two native implementations follow the same design, but they sit on different
 ## iOS {#ios}
 
 - **Recorder.** Every format is recorded with `AVAudioRecorder`. The meter is its average power for the last tick.
-- **Audio session.** On `start()` the library sets the shared `AVAudioSession` to the `playAndRecord` category with the `defaultToSpeaker` and `allowBluetooth` options, and activates it. It deactivates the session after `stop()` and `cancel()`. If your app plays other audio at the same time, expect it to be affected and reconfigure the session afterwards if needed.
+- **Audio session.** On `start()` the library sets the shared `AVAudioSession` to the `playAndRecord` category with the `defaultToSpeaker` and `allowBluetooth` options, and activates it. If something else changed the session before preview playback, the library changes only what keeps the preview silent: a category that can't play becomes `playAndRecord`, and a `playAndRecord` session without `defaultToSpeaker` gets it added, keeping your mode and other options. After `stop()` and `cancel()` the session is deactivated (letting other apps resume their audio) once no recorder in the app still uses it, so unmounting an unused recorder leaves it alone. If your app plays other audio at the same time, expect it to be affected and reconfigure the session afterwards if needed.
 - **Interruptions.** The library does not observe audio session interruptions such as phone calls, or app state changes. Use `AppState` to pause or stop yourself if your app needs it.
 - **Permission.** The system prompt appears on the first `start()`. After a refusal, iOS never prompts again and every `start()` fires `onPermissionDenied`.
 - **`output.uri`.** Must be a `file://` URI. A plain path is not accepted.

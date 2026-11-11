@@ -9,7 +9,7 @@ Hai bản native theo cùng một thiết kế nhưng dựa trên các API âm t
 ## iOS {#ios}
 
 - **Bộ ghi.** Mọi định dạng đều được ghi bằng `AVAudioRecorder`. Mức âm là công suất trung bình của nó trong nhịp vừa qua.
-- **Audio session.** Khi `start()`, thư viện đặt `AVAudioSession` dùng chung sang category `playAndRecord` với các tùy chọn `defaultToSpeaker` và `allowBluetooth`, rồi kích hoạt nó. Session được tắt sau `stop()` và `cancel()`. Nếu app của bạn phát âm thanh khác cùng lúc, âm thanh đó có thể bị ảnh hưởng; hãy cấu hình lại session sau đó nếu cần.
+- **Audio session.** Khi `start()`, thư viện đặt `AVAudioSession` dùng chung sang category `playAndRecord` với các tùy chọn `defaultToSpeaker` và `allowBluetooth`, rồi kích hoạt nó. Nếu có thứ khác đã đổi session trước khi phát preview, thư viện chỉ sửa phần khiến preview không có tiếng: category không phát được âm sẽ được đổi sang `playAndRecord`, còn session `playAndRecord` thiếu `defaultToSpeaker` sẽ được thêm tùy chọn này, giữ nguyên mode và các tùy chọn khác của bạn. Session được tắt sau `stop()` và `cancel()` (để app khác phát tiếp âm thanh của chúng) khi không còn recorder nào trong app dùng nó, nên unmount một recorder chưa dùng sẽ không đụng tới session. Nếu app của bạn phát âm thanh khác cùng lúc, âm thanh đó có thể bị ảnh hưởng; hãy cấu hình lại session sau đó nếu cần.
 - **Gián đoạn.** Thư viện không theo dõi các gián đoạn của audio session như cuộc gọi điện, cũng không theo dõi trạng thái app. Hãy dùng `AppState` để tự tạm dừng hoặc dừng nếu app cần.
 - **Quyền.** Hộp thoại hệ thống xuất hiện ở lần `start()` đầu tiên. Sau khi bị từ chối, iOS không bao giờ hỏi lại và mỗi lần `start()` đều gọi `onPermissionDenied`.
 - **`output.uri`.** Phải là URI `file://`. Không nhận đường dẫn thường.

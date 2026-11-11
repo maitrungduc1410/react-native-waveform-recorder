@@ -9,7 +9,7 @@ description: "react-native-waveform-recorder 的平台差异：iOS 音频会话�
 ## iOS {#ios}
 
 - **录音器。** 所有格式都用 `AVAudioRecorder` 录制，电平是它在上一个周期的平均功率。
-- **音频会话。** 调用 `start()` 时，本库会把共享的 `AVAudioSession` 设置为 `playAndRecord` 类别，带 `defaultToSpeaker` 和 `allowBluetooth` 选项，并激活它；在 `stop()` 和 `cancel()` 之后停用会话。如果你的应用同时在播放其他音频，可能会受到影响，必要时请在之后重新配置会话。
+- **音频会话。** 调用 `start()` 时，本库会把共享的 `AVAudioSession` 设置为 `playAndRecord` 类别，带 `defaultToSpeaker` 和 `allowBluetooth` 选项，并激活它。如果预览播放前会话被其他代码修改，本库只修改导致预览无声的部分：无法播放的类别会改为 `playAndRecord`，缺少 `defaultToSpeaker` 的 `playAndRecord` 会话会补上该选项，并保留你的 mode 和其他选项。`stop()` 和 `cancel()` 之后，当应用中不再有录音器使用会话时才会停用它（并通知其他应用恢复播放），因此卸载一个未使用过的录音器不会影响会话。如果你的应用同时在播放其他音频，可能会受到影响，必要时请在之后重新配置会话。
 - **中断。** 本库不监听电话等音频会话中断，也不监听应用状态变化。如有需要，请用 `AppState` 自行暂停或停止。
 - **权限。** 系统弹窗在第一次 `start()` 时出现。用户拒绝后，iOS 不会再弹窗，之后每次 `start()` 都会触发 `onPermissionDenied`。
 - **`output.uri`。** 必须是 `file://` URI，不接受普通路径。

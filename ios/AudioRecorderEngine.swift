@@ -135,6 +135,10 @@ final class AudioRecorderEngine {
     /// Duration of the in-progress segment up to the latest pause.
     private var inProgressSegmentMs: Int = 0
     private var amplitudeHistory: [Float] = []
+    /// Whether this engine counts as a holder in `RecorderAudioSession`.
+    /// `cancel()` also runs from `tearDown`, `deinit` and JS on idle or
+    /// already-stopped engines, which must not release the session again.
+    private var holdsSession: Bool = false
 
     // MARK: - Lifecycle
 
@@ -361,17 +365,18 @@ final class AudioRecorderEngine {
     var amplitudeHistorySnapshot: [Float] { amplitudeHistory }
 
     private func configureAudioSession() throws {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(
-            .playAndRecord,
-            mode: .default,
-            options: [.defaultToSpeaker, .allowBluetooth]
-        )
-        try session.setActive(true, options: [])
+        try RecorderAudioSession.activateForRecording()
+        // `start()` re-runs this for every segment; only count the first.
+        if !holdsSession {
+            holdsSession = true
+            RecorderAudioSession.addHolder()
+        }
     }
 
     private func deactivateSession() {
-        try? AVAudioSession.sharedInstance().setActive(false)
+        guard holdsSession else { return }
+        holdsSession = false
+        RecorderAudioSession.removeHolder()
     }
 
     private func resolveSegmentURL(isFirstSegment: Bool) -> URL {
@@ -865,5 +870,78 @@ final class AudioRecorderEngine {
     private func urlsCachesDirectory() -> URL {
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    }
+}
+
+/// Process-wide handling of the shared `AVAudioSession` for every recorder
+/// instance and its preview player. Main thread only, like the engines.
+enum RecorderAudioSession {
+    static let options: AVAudioSession.CategoryOptions = [.defaultToSpeaker, .allowBluetooth]
+
+    /// Recorder engines that activated the session and haven't released it.
+    /// The session is shared by the whole app, so it may only be deactivated
+    /// once the last holder lets go; otherwise cancelling or unmounting one
+    /// recorder stops the I/O of another one that is still recording.
+    private static var holders = 0
+
+    static func activateForRecording() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: options)
+        try session.setActive(true, options: [])
+    }
+
+    static func addHolder() {
+        holders += 1
+    }
+
+    static func removeHolder() {
+        holders = max(0, holders - 1)
+        guard holders == 0 else { return }
+        // Fails with `isBusy` while any player / recorder in the app still
+        // runs I/O, which is the right outcome: we don't stop audio we don't
+        // own. `notifyOthersOnDeactivation` lets audio we interrupted (e.g. a
+        // music app) resume.
+        try? AVAudioSession.sharedInstance().setActive(
+            false,
+            options: [.notifyOthersOnDeactivation]
+        )
+    }
+
+    /// Called before preview playback. Something else in the app
+    /// (expo-audio, another recorder) may have changed the session since
+    /// recording, and AVPlayer then plays silently: `.record` has no output,
+    /// `.ambient` / `.soloAmbient` follow the mute switch, and a
+    /// `.playAndRecord` without `defaultToSpeaker` goes to the earpiece.
+    /// Change only what blocks audible output and keep the host's mode and
+    /// options otherwise. `activate` is false on repeat plays of the same
+    /// preview, where `setActive(true)` would only block the main thread
+    /// again (AVPlayer activates an inactive session on its own).
+    static func prepareForPreviewPlayback(activate: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        var shouldActivate = activate
+        do {
+            switch session.category {
+            case .playback:
+                break
+            case .playAndRecord:
+                if !session.categoryOptions.contains(.defaultToSpeaker) {
+                    try session.setCategory(
+                        .playAndRecord,
+                        mode: session.mode,
+                        options: session.categoryOptions.union(.defaultToSpeaker)
+                    )
+                    shouldActivate = true
+                }
+            default:
+                try session.setCategory(.playAndRecord, mode: .default, options: options)
+                shouldActivate = true
+            }
+            if shouldActivate {
+                try session.setActive(true, options: [])
+            }
+        } catch {
+            // Best effort: if the host refuses the change, play with whatever
+            // it configured.
+        }
     }
 }

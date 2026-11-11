@@ -13,14 +13,20 @@
 //            library's own AndroidManifest.xml, so we only add the service
 //            (and re-assert the permissions defensively).
 //
-// Written in plain JS so it ships without a build step. `@expo/config-plugins`
-// is resolved from the consumer's Expo app at prebuild time.
+// Written in plain JS so it ships without a build step. The helpers come from
+// `expo/config-plugins` (re-exported by the consumer's `expo` package, declared
+// as an optional peer) rather than `@expo/config-plugins`, which is only a
+// transitive dep of `expo` and can't be resolved from here under strict
+// package managers such as pnpm without hoisting. The JSDoc types below still
+// point at `@expo/config-plugins` on purpose: it is the package that defines
+// them and the repo's devDependency, so @ts-check works here without
+// installing `expo`. Keep the runtime require on `expo/config-plugins`.
 
 const {
   withInfoPlist,
   withAndroidManifest,
   AndroidConfig,
-} = require('@expo/config-plugins');
+} = require('expo/config-plugins');
 
 const SERVICE_NAME = 'com.waveformrecorder.WaveformRecorderBackgroundService';
 const DEFAULT_MIC_PERMISSION =

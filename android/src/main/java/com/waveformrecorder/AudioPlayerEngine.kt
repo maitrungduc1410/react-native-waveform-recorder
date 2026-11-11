@@ -84,6 +84,14 @@ class AudioPlayerEngine {
      */
     private var wakeModeEnabled: Boolean = false
 
+    /**
+     * `true` from playback completion until the next `start()`. The docs only
+     * promise that `start()` in `PlaybackCompleted` "can restart the playback
+     * from the beginning", so a seek made in that state may be dropped by
+     * some `MediaPlayer` implementations. `play()` re-applies it after start.
+     */
+    private var completedSinceStart: Boolean = false
+
     fun setSource(context: android.content.Context, uri: String) {
         reset()
         setStateInternal(State.LOADING)
@@ -108,6 +116,7 @@ class AudioPlayerEngine {
                 } else {
                     isPlaying = false
                     currentMs = durationMs
+                    completedSinceStart = true
                     setStateInternal(State.ENDED)
                     onTimeUpdate?.invoke(currentMs, durationMs)
                     onEnded?.invoke()
@@ -167,6 +176,10 @@ class AudioPlayerEngine {
                 setStateInternal(State.READY)
             }
             p.start()
+            if (completedSinceStart) {
+                completedSinceStart = false
+                seekPlayer(p, currentMs)
+            }
             isPlaying = true
             applyPendingRate()
             startProgressLoop()
@@ -201,11 +214,21 @@ class AudioPlayerEngine {
         val p = player ?: return
         val clamped = ms.coerceIn(0, durationMs.coerceAtLeast(0))
         currentMs = clamped
+        // `play()` treats ENDED as "playhead is at the end, replay from 0".
+        // Once we seek back inside the track that's no longer true, so leave
+        // ENDED here or the next play() discards the seek.
+        if (state == State.ENDED && clamped < durationMs) {
+            setStateInternal(State.READY)
+        }
+        seekPlayer(p, clamped)
+    }
+
+    private fun seekPlayer(p: MediaPlayer, ms: Int) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                p.seekTo(clamped.toLong(), MediaPlayer.SEEK_CLOSEST)
+                p.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST)
             } else {
-                p.seekTo(clamped)
+                p.seekTo(ms)
             }
         } catch (e: Exception) {
             Log.e(TAG, "seekTo failed", e)
@@ -283,6 +306,7 @@ class AudioPlayerEngine {
         rate = 1.0f
         pendingRate = null
         pendingStart = false
+        completedSinceStart = false
         setStateInternal(State.IDLE)
     }
 

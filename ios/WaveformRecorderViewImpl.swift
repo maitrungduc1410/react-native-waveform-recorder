@@ -268,8 +268,10 @@ public final class WaveformRecorderViewImpl: UIView {
     }
     deinit {
         stopPreviewDisplayLink()
-        recorderEngine.reset()
+        // Player first: the recorder's reset may deactivate the shared audio
+        // session, which fails (and is not retried) while AVPlayer still runs.
         playerEngine.reset()
+        recorderEngine.reset()
         // Best-effort: drop the concat temp file we owned. Single-segment
         // previewURLs alias a segment file the engine just deleted via
         // its own cancel() path, so deleteIfTempConcat correctly skips
@@ -824,8 +826,9 @@ public final class WaveformRecorderViewImpl: UIView {
         // down so the callback doesn't paint UI onto a recycled view.
         previewToken += 1
         stopPreviewDisplayLink()
-        recorderEngine.reset()
+        // Player first, see deinit.
         playerEngine.reset()
+        recorderEngine.reset()
         barsView.clearRecordingAmplitudes()
         barsView.amplitudes = []
         timeLabel.text = "0:00"

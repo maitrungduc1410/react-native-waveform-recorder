@@ -38,6 +38,10 @@ final class AudioPlayerEngine {
     /// Cleared on pause / reset / source change.
     private var pendingStart: Bool = false
 
+    /// Set after the first play of the current source has activated the
+    /// audio session. Cleared on source change / reset.
+    private var sessionPrepared: Bool = false
+
     private(set) var durationMs: Int = 0
     private(set) var currentMs: Int = 0
     /// `true` while the engine is in a "playing" state from the user's POV
@@ -73,31 +77,8 @@ final class AudioPlayerEngine {
         // playback. With this disabled, `.readyToPlay` fires as soon as
         // the item has decodable samples queued up.
         player.automaticallyWaitsToMinimizeStalling = false
-        // The library does not configure AVAudioSession by default to avoid
-        // surprises; opt-in via `setBackgroundPlaybackEnabled(true)` instead.
-    }
-
-    /// Configure the shared `AVAudioSession` so audio keeps playing when the
-    /// host app is backgrounded. Requires the host app to have the "Audio,
-    /// AirPlay, and Picture in Picture" Background Mode enabled in Info.plist.
-    ///
-    /// Calling with `false` is a no-op — once the session category has been
-    /// switched to `.playback` we leave it alone (the host app may have its
-    /// own audio session management we don't want to step on).
-    func setBackgroundPlaybackEnabled(_ enabled: Bool) {
-        guard enabled else { return }
-        let session = AVAudioSession.sharedInstance()
-        // Don't churn the session if it's already in a playback-capable mode.
-        if session.category == .playback || session.category == .playAndRecord {
-            try? session.setActive(true, options: [])
-            return
-        }
-        do {
-            try session.setCategory(.playback, mode: .default, options: [])
-            try session.setActive(true, options: [])
-        } catch {
-            // Silently ignore — host app likely manages its own session.
-        }
+        // The session is only touched when playback starts, see
+        // `RecorderAudioSession.prepareForPreviewPlayback`.
     }
 
     deinit {
@@ -118,6 +99,7 @@ final class AudioPlayerEngine {
         teardownObservers()
 
         pendingStart = false
+        sessionPrepared = false
         state = .loading
         currentMs = 0
         durationMs = 0
@@ -228,6 +210,12 @@ final class AudioPlayerEngine {
     func seek(toMs ms: Int, completion: (() -> Void)? = nil) {
         let clamped = max(0, min(durationMs, ms))
         currentMs = clamped
+        // `play()` treats `.ended` as "playhead is at the end, replay from
+        // 0". Once we seek back inside the track that's no longer true, so
+        // leave `.ended` here or the next play() discards the seek.
+        if state == .ended, clamped < durationMs {
+            state = .ready
+        }
         let target = CMTime(value: CMTimeValue(clamped), timescale: 1000)
         player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
             completion?()
@@ -244,6 +232,7 @@ final class AudioPlayerEngine {
 
     func reset() {
         pendingStart = false
+        sessionPrepared = false
         teardownObservers()
         // Pause BEFORE dropping the current item — otherwise `player.rate`
         // (which AVPlayer treats as orthogonal to the current item) sticks
@@ -267,6 +256,8 @@ final class AudioPlayerEngine {
     /// with a queued tap intent. Does NOT fire `onStateChange` — callers
     /// are responsible for that (so we can batch a single notification).
     private func startPlaybackInternal() {
+        RecorderAudioSession.prepareForPreviewPlayback(activate: !sessionPrepared)
+        sessionPrepared = true
         isPlaying = true
         player.rate = rate
         // Calling `player.play()` after setting rate keeps the rate sticky

@@ -15,6 +15,7 @@
       "types": "./lib/typescript/src/pcm-stream/index.d.ts",
       "default": "./lib/module/pcm-stream/index.js"
     },
+    "./app.plugin.js": "./app.plugin.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -124,8 +125,14 @@
     "typescript": "^6.0.2"
   },
   "peerDependencies": {
+    "expo": "*",
     "react": "*",
     "react-native": "*"
+  },
+  "peerDependenciesMeta": {
+    "expo": {
+      "optional": true
+    }
   },
   "workspaces": [
     "example",
