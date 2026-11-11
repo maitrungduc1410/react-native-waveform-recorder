@@ -1,6 +1,6 @@
 {
   "name": "react-native-waveform-recorder",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "High-performance React Native audio recorder with a native live waveform, multi-segment record/pause/resume, in-place preview + scrub playback, slide-to-cancel / slide-to-lock gestures, silence detection, and a WhatsApp-style 64-bucket export. Built on the New Architecture (Fabric), zero JS in the metering hot path. Pairs with react-native-waveform-player.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
